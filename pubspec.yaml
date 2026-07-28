@@ -1,0 +1,51 @@
+name: earme
+description: Sign Language Dictionary Platform - Mobile App
+publish_to: 'none'
+version: 2.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.6
+
+  # State management & routing (kept from the original app to limit rewrite risk)
+  get: ^4.6.6
+
+  # Networking
+  dio: ^5.4.1
+
+  # Media
+  video_player: ^2.8.2
+  chewie: ^1.7.4
+  cached_network_image: ^3.3.1
+
+  # UI polish
+  flutter_animate: ^4.5.0
+  shimmer: ^3.0.0
+  flutter_svg: ^2.0.10+1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+
+flutter:
+  uses-material-design: true
+
+  fonts:
+    - family: Poppins
+      fonts:
+        - asset: asset/fonts/Poppins-Bold.ttf
+          weight: 700
+    - family: Montserrat
+      fonts:
+        - asset: asset/fonts/Montserrat-Regular.ttf
+          weight: 400
+    - family: Montserrat Bold
+      fonts:
+        - asset: asset/fonts/Montserrat-Bold.ttf
+          weight: 400
