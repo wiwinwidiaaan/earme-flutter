@@ -1,3 +1,5 @@
+import '../core/media_url.dart';
+
 class Category {
   final int id;
   final String name;
@@ -25,7 +27,7 @@ class Category {
       name: json['name'] as String,
       slug: json['slug'] as String,
       section: json['section'] as String,
-      iconUrl: json['icon_url'] as String?,
+      iconUrl: resolveMediaUrl(json['icon_url'] as String?),
       description: json['description'] as String?,
       order: json['order'] as int? ?? 0,
       entriesCount: json['entries_count'] as int?,

@@ -1,6 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:get/get.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../../core/app_theme.dart';
 import '../../models/category.dart';
@@ -12,35 +14,105 @@ class CategoryListPage extends StatelessWidget {
   final String section; // 'direktori' | 'kategori'
   final String title;
 
-  const CategoryListPage({super.key, required this.section, required this.title});
+  const CategoryListPage(
+      {super.key, required this.section, required this.title});
+
+  String get _subtitle => section == 'direktori'
+      ? 'Kata tanya & kata benda dalam bahasa isyarat'
+      : 'Abjad, angka, dan ekspresi dalam bahasa isyarat';
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(title, style: AppText.h2)),
-      body: AsyncView<List<Category>>(
-        future: () => EarmeApi.instance.getCategories(section: section),
-        isEmpty: (data) => data.isEmpty,
-        emptyMessage: 'Belum ada kategori untuk $title.',
-        builder: (context, categories) {
-          return ListView.separated(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            expandedHeight: 150,
+            backgroundColor: AppColors.teal700,
+            foregroundColor: Colors.white,
+            iconTheme: const IconThemeData(color: Colors.white),
+            flexibleSpace: FlexibleSpaceBar(
+              titlePadding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
+              title:
+                  Text(title, style: AppText.h2.copyWith(color: Colors.white)),
+              background: Container(
+                decoration:
+                    const BoxDecoration(gradient: AppColors.heroGradient),
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md, 0, AppSpacing.md, AppSpacing.xl),
+                alignment: Alignment.bottomLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 40),
+                  child: Text(
+                    _subtitle,
+                    style: AppText.bodyMuted
+                        .copyWith(color: Colors.white.withOpacity(0.85)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
             padding: const EdgeInsets.all(AppSpacing.md),
-            itemCount: categories.length,
-            separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, index) {
-              final category = categories[index];
-              return _CategoryCard(category: category);
-            },
-          );
-        },
+            sliver: SliverToBoxAdapter(
+              child: AsyncView<List<Category>>(
+                future: () => EarmeApi.instance.getCategories(section: section),
+                isEmpty: (data) => data.isEmpty,
+                emptyMessage: 'Belum ada kategori untuk $title.',
+                loadingBuilder: (context) => const _CategoryGridShimmer(),
+                builder: (context, categories) =>
+                    _CategoryGrid(categories: categories),
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+const _accentColors = [
+  AppColors.teal500,
+  AppColors.clay,
+  AppColors.teal700,
+  AppColors.clayDark,
+  AppColors.teal300,
+];
+
+class _CategoryGrid extends StatelessWidget {
+  final List<Category> categories;
+  const _CategoryGrid({required this.categories});
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: categories.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: AppSpacing.md,
+        crossAxisSpacing: AppSpacing.md,
+        childAspectRatio: 0.92,
+      ),
+      itemBuilder: (context, index) {
+        final category = categories[index];
+        final accent = _accentColors[index % _accentColors.length];
+        return _CategoryCard(category: category, accent: accent)
+            .animate()
+            .fadeIn(duration: 300.ms, delay: (60 * index).ms)
+            .slideY(begin: 0.08, end: 0);
+      },
     );
   }
 }
 
 class _CategoryCard extends StatelessWidget {
   final Category category;
-  const _CategoryCard({required this.category});
+  final Color accent;
+  const _CategoryCard({required this.category, required this.accent});
 
   @override
   Widget build(BuildContext context) {
@@ -49,44 +121,64 @@ class _CategoryCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: () => Get.to(
-          () => EntryListPage(category: category),
-        ),
+        onTap: () => Get.to(() => EntryListPage(category: category)),
         child: Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: AppColors.border),
           ),
-          child: Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: category.iconUrl != null
-                    ? CachedNetworkImage(
-                        imageUrl: category.iconUrl!,
-                        width: 64,
-                        height: 64,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => _fallbackIcon(),
-                      )
-                    : _fallbackIcon(),
-              ),
-              const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(category.name, style: AppText.h2),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${category.entriesCount ?? 0} kosakata',
-                      style: AppText.caption,
+                    category.iconUrl != null
+                        ? CachedNetworkImage(
+                            imageUrl: category.iconUrl!,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => _iconFallback(),
+                          )
+                        : _iconFallback(),
+                    Positioned(
+                      top: AppSpacing.sm,
+                      right: AppSpacing.sm,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.9),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Text(
+                          '${category.entriesCount ?? 0}',
+                          style: AppText.caption.copyWith(
+                              fontWeight: FontWeight.w700, color: accent),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      category.name,
+                      style: AppText.h2.copyWith(fontSize: 15),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text('${category.entriesCount ?? 0} kosakata',
+                        style: AppText.caption),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -94,12 +186,47 @@ class _CategoryCard extends StatelessWidget {
     );
   }
 
-  Widget _fallbackIcon() {
+  Widget _iconFallback() {
     return Container(
-      width: 64,
-      height: 64,
-      color: AppColors.teal100,
-      child: const Icon(Icons.sign_language_rounded, color: AppColors.teal700),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [accent.withOpacity(0.85), accent],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: const Icon(Icons.sign_language_rounded,
+          color: Colors.white, size: 36),
+    );
+  }
+}
+
+class _CategoryGridShimmer extends StatelessWidget {
+  const _CategoryGridShimmer();
+
+  @override
+  Widget build(BuildContext context) {
+    return Shimmer.fromColors(
+      baseColor: AppColors.border,
+      highlightColor: AppColors.teal100,
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 6,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: AppSpacing.md,
+          crossAxisSpacing: AppSpacing.md,
+          childAspectRatio: 0.92,
+        ),
+        itemBuilder: (context, index) => Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
+      ),
     );
   }
 }

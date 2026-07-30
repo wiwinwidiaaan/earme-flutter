@@ -14,24 +14,36 @@ class VideoPlayerSheet extends StatefulWidget {
 }
 
 class _VideoPlayerSheetState extends State<VideoPlayerSheet> {
-  late final VideoPlayerController _videoController;
+  VideoPlayerController? _videoController;
   ChewieController? _chewieController;
   String? _error;
+  bool _restarting = false;
 
   @override
   void initState() {
     super.initState();
-    _videoController = VideoPlayerController.networkUrl(Uri.parse(widget.entry.videoUrl));
-    _videoController.initialize().then((_) {
-      if (!mounted) return;
+    _startVideo();
+  }
+
+  void _startVideo() {
+    final controller =
+        VideoPlayerController.networkUrl(Uri.parse(widget.entry.videoUrl));
+    _videoController = controller;
+    controller.addListener(_onVideoValueChanged);
+    controller.initialize().then((_) {
+      if (!mounted || _videoController != controller) return;
       setState(() {
+        _error = null;
         _chewieController = ChewieController(
-          videoPlayerController: _videoController,
+          videoPlayerController: controller,
           autoPlay: true,
+          // Native looping — smooth, no visible reload. We only fall back
+          // to a full rebuild (see _onVideoValueChanged) when the decoder
+          // actually errors out, not on every ordinary loop cycle.
           looping: true,
-          aspectRatio: _videoController.value.aspectRatio == 0
+          aspectRatio: controller.value.aspectRatio == 0
               ? 9 / 16
-              : _videoController.value.aspectRatio,
+              : controller.value.aspectRatio,
           materialProgressColors: ChewieProgressColors(
             playedColor: AppColors.clay,
             handleColor: AppColors.clay,
@@ -40,15 +52,53 @@ class _VideoPlayerSheetState extends State<VideoPlayerSheet> {
         );
       });
     }).catchError((e) {
-      if (!mounted) return;
+      if (!mounted || _videoController != controller) return;
       setState(() => _error = 'Video tidak dapat dimuat.');
     });
   }
 
+  /// Watches only for an actual mid-playback decoder error — the flaky
+  /// emulator codec occasionally throws one, and left alone Chewie just
+  /// shows a stuck error icon forever. When that happens (and only then)
+  /// we fully tear down and recreate the controller from scratch, since a
+  /// fresh initialize() recovers far more reliably than trying to resume
+  /// the same broken native decoder. Ordinary end-of-video looping is left
+  /// to video_player/Chewie's own native loop, which is smooth and doesn't
+  /// need this — rebuilding on every loop is what caused the flicker.
+  void _onVideoValueChanged() {
+    if (_restarting) return;
+    final controller = _videoController;
+    if (controller == null) return;
+    if (controller.value.hasError) {
+      _restartVideo();
+    }
+  }
+
+  Future<void> _restartVideo() async {
+    if (_restarting) return;
+    _restarting = true;
+
+    final oldController = _videoController;
+    final oldChewie = _chewieController;
+    oldController?.removeListener(_onVideoValueChanged);
+
+    if (mounted) {
+      setState(() => _chewieController = null);
+    }
+
+    oldChewie?.dispose();
+    await oldController?.dispose();
+
+    _restarting = false;
+    if (!mounted) return;
+    _startVideo();
+  }
+
   @override
   void dispose() {
+    _videoController?.removeListener(_onVideoValueChanged);
     _chewieController?.dispose();
-    _videoController.dispose();
+    _videoController?.dispose();
     super.dispose();
   }
 
@@ -63,7 +113,8 @@ class _VideoPlayerSheetState extends State<VideoPlayerSheet> {
         return Container(
           decoration: const BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+            borderRadius:
+                BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
           ),
           child: ListView(
             controller: scrollController,
@@ -89,7 +140,8 @@ class _VideoPlayerSheetState extends State<VideoPlayerSheet> {
                   child: _buildPlayer(),
                 ),
               ),
-              if (widget.entry.description != null && widget.entry.description!.isNotEmpty) ...[
+              if (widget.entry.description != null &&
+                  widget.entry.description!.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(widget.entry.description!, style: AppText.body),
               ],
